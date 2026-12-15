@@ -282,7 +282,7 @@ class Photometry(object):
 
         isolated_sources = center_sources[isolated_mask]
 
-        bright_center_sources = isolated_sources[np.argsort(isolated_sources['flux'][-5:])]
+        bright_center_sources = isolated_sources[np.argsort(isolated_sources['flux'])[-5:]]
 
         test_aperture_sizes = np.arange(1, 15, 1)
 
