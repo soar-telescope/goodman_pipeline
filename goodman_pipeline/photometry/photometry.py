@@ -289,7 +289,7 @@ class Photometry(object):
         all_curves = {}
 
         for i, source in enumerate(bright_center_sources):
-            position = (source['xcentroid'], source['ycentroid'])
+            position = (source['x_centroid'], source['y_centroid'])
             fluxes = []
 
             for test_aperture_size in test_aperture_sizes:
