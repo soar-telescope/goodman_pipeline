@@ -282,14 +282,14 @@ class Photometry(object):
 
         isolated_sources = center_sources[isolated_mask]
 
-        bright_center_sources = isolated_sources[np.argsort(isolated_sources['flux'][-5:])]
+        bright_center_sources = isolated_sources[np.argsort(isolated_sources['flux'])[-5:]]
 
         test_aperture_sizes = np.arange(1, 15, 1)
 
         all_curves = {}
 
         for i, source in enumerate(bright_center_sources):
-            position = (source['xcentroid'], source['ycentroid'])
+            position = (source['x_centroid'], source['y_centroid'])
             fluxes = []
 
             for test_aperture_size in test_aperture_sizes:
