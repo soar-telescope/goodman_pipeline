@@ -1935,6 +1935,25 @@ class ReferenceDataTest(TestCase):
         self.assertFalse(comp_group.equals(new_group))
         self.assertEqual(len(new_group), 1)
 
+    def test_mixed_lamps_keep_all_exposures_of_supported_configuration(self):
+        cu = ['CuHeAr', '600_SYZY_OLD', 10., 20.,
+              'FALSE', 'FALSE', 'FALSE', 'FALSE', 'TRUE']
+        hg_ne = ['HgArNe', '600_SYZY_OLD', 10., 20.,
+                 'TRUE', 'TRUE', 'FALSE', 'FALSE', 'FALSE']
+        lamps = pandas.DataFrame([cu, hg_ne, cu, hg_ne, hg_ne],
+                                 columns=self.columns)
+        lamps['filter'] = '<NO FILTER>'
+        lamps['filter2'] = 'GG395'
+        expected = lamps.iloc[[1, 3, 4]]
+
+        # CuHeAr sorts first, but has no 600_MID reference.
+        pandas.testing.assert_frame_equal(self.rd.check_comp_group(lamps), expected)
+
+        # A target without its own lamps must get the filtered rows, too.
+        target = lamps.iloc[:1].assign(object='NGC5850')
+        found = search_comp_group(target, [lamps], self.rd)
+        pandas.testing.assert_frame_equal(found, expected)
+
     def test_check_comp_group__lamp_does_not_exist(self):
         comp_group = pandas.DataFrame(self.data_does_not_exist,
                                       columns=self.columns)

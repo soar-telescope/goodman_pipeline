@@ -3069,9 +3069,10 @@ def search_comp_group(object_group, comp_groups, reference_data):
                 (comp_group['filter'] == object_confs.iloc[0]['filter']) &
                 (comp_group['filter2'] == object_confs.iloc[0]['filter2']
                  )).all():
-            if reference_data.check_comp_group(comp_group) is not None:
+            matched = reference_data.check_comp_group(comp_group)
+            if matched is not None:
                 log.debug('Found a matching comparison lamp group')
-                return comp_group
+                return matched
 
     raise NoMatchFound
 
@@ -4180,8 +4181,7 @@ class ReferenceData(object):
                                     'lamp_cu']).size().reset_index(
         ).rename(columns={0: 'count'})
 
-        # for the way the input is created this should run only once but the
-        # for loop has been left in case this happens.
+        # A pointing can include exposures from several lamp configurations.
         for i in lamps.index:
             pseudo_header = fits.Header()
 
@@ -4206,16 +4206,13 @@ class ReferenceData(object):
                     (comp_group['lamp_fe'] == lamps.iloc[i]['lamp_fe']) &
                     (comp_group['lamp_cu'] == lamps.iloc[i]['lamp_cu'])]
                 return new_group
-            else:
-                self.log.warning("The target's comparison lamps do not have "
-                                 "reference lamps.")
-                self.log.debug("In this case a compatible lamp will be "
-                               "obtained from all the lamps obtained in the "
-                               "data or present in the files.")
-                self.log.debug("Using the full set of comparison lamps "
-                               "for extraction.")
-                return comp_group
-        return None
+
+        if lamps.empty:
+            return None
+
+        self.log.warning("The target's comparison lamps do not have reference lamps.")
+        self.log.debug("Using the full set of comparison lamps for extraction.")
+        return comp_group
 
     def _recover_lines(self):
         """Read lines from the reference lamp's header."""
