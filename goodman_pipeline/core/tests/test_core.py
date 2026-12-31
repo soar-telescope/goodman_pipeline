@@ -301,6 +301,27 @@ class ClassifySpectroscopicData(TestCase):
         self.assertIsInstance(result, NightDataContainer)
         self.assertFalse(result.is_empty)
 
+    def test_lamps_at_nearby_pointings(self):
+        header = fits.Header({'SLIT': '1.5_LONG_SLIT', 'GRATING': '600_SYZY_OLD',
+                              'CAM_TARG': 20., 'GRT_TARG': 10., 'FILTER': 'NO_FILTER',
+                              'FILTER2': 'GG395', 'GAIN': 2.06, 'RDNOISE': 3.99})
+        # All four exposures round to the same coordinates at two decimals.
+        for name, kind, ra, dec in [
+                ('target', 'OBJECT', '12:27:25.776', '11:06:28.148'),
+                ('exact', 'COMP', '12:27:25.776', '11:06:28.148'),
+                ('near_ra', 'COMP', '12:27:25.777', '11:06:28.148'),
+                ('near_dec', 'COMP', '12:27:25.776', '11:06:28.152')]:
+            header['OBSTYPE'] = kind
+            header['OBSRA'] = ra
+            header['OBSDEC'] = dec
+            fits.writeto(os.path.join(self.path, name + '.fits'),
+                         np.ones((3, 3)), header=header)
+
+        result = classify_spectroscopic_data(self.path, '')
+        self.assertEqual(len(result.spec_groups), 1)
+        self.assertEqual(set(result.spec_groups[0].file), {'target.fits', 'exact.fits'})
+        self.assertEqual(len(result.comp_groups), 3)
+
 
 class CombineDataTest(TestCase):
 
@@ -1739,6 +1760,10 @@ class RaDecConversion(TestCase):
         self.assertAlmostEqual(radeg, self.reference_ra)
         self.assertAlmostEqual(decdeg, -1 * self.reference_dec)
 
+    def test_ra_dec_to_deg_negative_zero_degrees(self):
+        _, decdeg = ra_dec_to_deg(self.ra, '-00:30:00.000')
+        self.assertEqual(decdeg, -0.5)
+
 
 class RecordTraceInformationTest(TestCase):
 
@@ -1934,6 +1959,25 @@ class ReferenceDataTest(TestCase):
         self.assertIsInstance(new_group, pandas.DataFrame)
         self.assertFalse(comp_group.equals(new_group))
         self.assertEqual(len(new_group), 1)
+
+    def test_mixed_lamps_keep_all_exposures_of_supported_configuration(self):
+        cu = ['CuHeAr', '600_SYZY_OLD', 10., 20.,
+              'FALSE', 'FALSE', 'FALSE', 'FALSE', 'TRUE']
+        hg_ne = ['HgArNe', '600_SYZY_OLD', 10., 20.,
+                 'TRUE', 'TRUE', 'FALSE', 'FALSE', 'FALSE']
+        lamps = pandas.DataFrame([cu, hg_ne, cu, hg_ne, hg_ne],
+                                 columns=self.columns)
+        lamps['filter'] = '<NO FILTER>'
+        lamps['filter2'] = 'GG395'
+        expected = lamps.iloc[[1, 3, 4]]
+
+        # CuHeAr sorts first, but has no 600_MID reference.
+        pandas.testing.assert_frame_equal(self.rd.check_comp_group(lamps), expected)
+
+        # A target without its own lamps must get the filtered rows, too.
+        target = lamps.iloc[:1].assign(object='NGC5850')
+        found = search_comp_group(target, [lamps], self.rd)
+        pandas.testing.assert_frame_equal(found, expected)
 
     def test_check_comp_group__lamp_does_not_exist(self):
         comp_group = pandas.DataFrame(self.data_does_not_exist,

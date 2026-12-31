@@ -740,7 +740,8 @@ def classify_spectroscopic_data(path, search_pattern):
     - ``gain``
     - ``rdnoise``.
 
-    Then all data is grouped by matching the following keywords:
+    Then all data is grouped by matching the following keywords, with
+    pointing coordinates rounded to six decimal places in degrees:
 
     - ``slit``
     - ``radeg``
@@ -815,10 +816,8 @@ def classify_spectroscopic_data(path, search_pattern):
     for i in pifc.index.tolist():
         radeg, decdeg = ra_dec_to_deg(pifc.obsra.iloc[i], pifc.obsdec.iloc[i])
 
-        pifc.iloc[i, pifc.columns.get_loc('radeg')] = '{:.2f}'.format(radeg)
-
-        pifc.iloc[i, pifc.columns.get_loc('decdeg')] = '{:.2f}'.format(decdeg)
-        # now we can compare using degrees
+        pifc.iloc[i, pifc.columns.get_loc('radeg')] = '{:.6f}'.format(radeg)
+        pifc.iloc[i, pifc.columns.get_loc('decdeg')] = '{:.6f}'.format(decdeg)
 
     confs = pifc.groupby(['slit',
                           'radeg',
@@ -2623,10 +2622,8 @@ def ra_dec_to_deg(right_ascension, declination):
     right_ascension_deg = (float(right_ascension[0]) + (float(right_ascension[1]) + (float(right_ascension[2]) / 60.)) / 60.) * (360. / 24.)
 
     # DECLINATION conversion
-    if float(declination[0]) == abs(float(declination[0])):
-        sign = 1
-    else:
-        sign = -1
+    # Keep the sign for pointings between -1 and 0 degrees (e.g. -00:30:00).
+    sign = math.copysign(1., float(declination[0]))
     declination_deg = sign * (abs(float(declination[0])) + (float(declination[1]) + (float(declination[2]) / 60.)) / 60.)
     return right_ascension_deg, declination_deg
 
@@ -3069,9 +3066,10 @@ def search_comp_group(object_group, comp_groups, reference_data):
                 (comp_group['filter'] == object_confs.iloc[0]['filter']) &
                 (comp_group['filter2'] == object_confs.iloc[0]['filter2']
                  )).all():
-            if reference_data.check_comp_group(comp_group) is not None:
+            matched = reference_data.check_comp_group(comp_group)
+            if matched is not None:
                 log.debug('Found a matching comparison lamp group')
-                return comp_group
+                return matched
 
     raise NoMatchFound
 
@@ -4180,8 +4178,7 @@ class ReferenceData(object):
                                     'lamp_cu']).size().reset_index(
         ).rename(columns={0: 'count'})
 
-        # for the way the input is created this should run only once but the
-        # for loop has been left in case this happens.
+        # A pointing can include exposures from several lamp configurations.
         for i in lamps.index:
             pseudo_header = fits.Header()
 
@@ -4206,16 +4203,13 @@ class ReferenceData(object):
                     (comp_group['lamp_fe'] == lamps.iloc[i]['lamp_fe']) &
                     (comp_group['lamp_cu'] == lamps.iloc[i]['lamp_cu'])]
                 return new_group
-            else:
-                self.log.warning("The target's comparison lamps do not have "
-                                 "reference lamps.")
-                self.log.debug("In this case a compatible lamp will be "
-                               "obtained from all the lamps obtained in the "
-                               "data or present in the files.")
-                self.log.debug("Using the full set of comparison lamps "
-                               "for extraction.")
-                return comp_group
-        return None
+
+        if lamps.empty:
+            return None
+
+        self.log.warning("The target's comparison lamps do not have reference lamps.")
+        self.log.debug("Using the full set of comparison lamps for extraction.")
+        return comp_group
 
     def _recover_lines(self):
         """Read lines from the reference lamp's header."""
